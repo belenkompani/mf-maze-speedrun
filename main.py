@@ -1,28 +1,29 @@
 """Maze Shortest Path Speedrun — BFS shortest path in a grid.
 
-Reads T test cases from stdin, writes one integer per case: the minimum number
-of moves from S to G, or -1 if unreachable. Moves are up/down/left/right and
-cannot cross '#' walls or leave the H x W grid.
+Harness contract: for each test the program reads one whole input file from
+/input/<id>.in and writes its answers to /output/<id>.out. The input layout is
+the brief's: first line T, then T mazes; each maze starts with 'H W' followed by
+H rows of W ASCII characters ('#' wall, '.' open, one 'S', one 'G').
 
-Strategy: breadth-first search over the open cells with a flat bytearray for
-visited marks and precomputed neighbour offsets. The queue is a list of encoded
-cell indices (row * W + col) so no tuples are allocated per cell.
+Strategy: breadth-first search over open cells with a flat bytearray for visited
+marks and precomputed neighbour offsets. The queue holds encoded cell indices
+(row * W + col), so no tuples are allocated per cell, and the goal check happens
+when a cell is enqueued rather than dequeued, which saves one level of work.
 """
 
-import sys
+import os
 
 
-def main() -> None:
-    data = sys.stdin.buffer.read().split()
+def solve_one(text: str) -> str:
+    data = text.split()
     pos = 0
     t = int(data[pos]); pos += 1
     out = []
     for _ in range(t):
         h = int(data[pos]); w = int(data[pos + 1]); pos += 2
         n = h * w
-        # grid as one flat bytes object; '#' = wall
         rows = data[pos:pos + h]; pos += h
-        grid = b"".join(rows)
+        grid = b"".join(r.encode() for r in rows)
         start = -1
         goal = -1
         for i in range(n):
@@ -34,7 +35,6 @@ def main() -> None:
         if start < 0 or goal < 0:
             out.append(-1)
             continue
-        # BFS with a flat visited bytearray and an index queue.
         seen = bytearray(n)
         seen[start] = 1
         queue = [start]
@@ -45,8 +45,6 @@ def main() -> None:
             dist += 1
             for cell in queue:
                 r, c = divmod(cell, w)
-                # four neighbours without bounds-check arithmetic per step:
-                # row edges handled by testing the encoded index range.
                 if r > 0:
                     nb = cell - w
                     if not seen[nb] and grid[nb] != 35:   # '#'
@@ -73,7 +71,21 @@ def main() -> None:
                         seen[nb] = 1; nxt.append(nb)
             queue = nxt
         out.append(found)
-    sys.stdout.write("\n".join(map(str, out)) + "\n")
+    return "\n".join(map(str, out)) + "\n"
+
+
+def main() -> None:
+    in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    for name in sorted(os.listdir(in_dir)):
+        if not name.endswith(".in"):
+            continue
+        with open(os.path.join(in_dir, name), "rb") as fh:
+            text = fh.read().decode()
+        case_id = name[:-3]
+        answer = solve_one(text)
+        with open(os.path.join(out_dir, case_id + ".out"), "w") as fh:
+            fh.write(answer)
 
 
 main()
